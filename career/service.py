@@ -62,6 +62,10 @@ def create_or_resume_level_one_invite(
             return CareerInviteResult(user_id=user_id, universe_id=existing_universe_id, created=False)
 
     previous_universe_id = existing.get("career_universe") if reset_existing and isinstance(existing, dict) else None
+    if isinstance(previous_universe_id, str):
+        previous = universes_reference.child(previous_universe_id).get()
+        if isinstance(previous, dict) and (previous.get("career_level") != 1 or (previous.get("career_state") or {}).get("level_completed") is True):
+            previous_universe_id = None
     agent_user = users_reference.child(AGENT_USER_ID).get()
     for _ in range(20):
         universe_id, universe, membership = create_level_one_universe(user_id, universe_config, career_config)
@@ -102,7 +106,7 @@ def create_or_resume_level_two_invite(
         raise CareerInviteError("Saved account is unavailable.")
     prior_id = account.get("career_universe")
     prior = universes_reference.child(prior_id).get() if isinstance(prior_id, str) else None
-    previous_universe_id = prior_id if reset_existing and isinstance(prior, dict) and prior.get("career_level") == 2 else None
+    previous_universe_id = prior_id if reset_existing and isinstance(prior, dict) and prior.get("career_level") == 2 and (prior.get("career_state") or {}).get("level_completed") is not True else None
     if not reset_existing and isinstance(prior, dict) and prior.get("career_level") == 2:
         return CareerInviteResult(account_user_id, prior_id, False)
     # Accounts created after a guest victory can have an older/incomplete
