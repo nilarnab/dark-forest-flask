@@ -208,7 +208,7 @@ def advance_fleet(universe_id: str, universe: dict[str, Any], now: float, now_ms
                     rotation += aim_rng.choice((-1, 1)) * miss_angle
                 try:
                     if ship_id == guard_id:
-                        gun.setdefault("blast_impact", runner.projectile_blast_impact * 2)
+                        gun["blast_impact"] = runner.projectile_blast_impact * 4
                     shot = prepare_shot(universe_id, universe, ship_id, gun_id, rotation,
                         projectile_range=runner.projectile_range, projectile_blast_impact=runner.projectile_blast_impact,
                         projectile_retention_seconds=runner.projectile_retention_seconds, client_fired_at=now, now_ms=now_ms)

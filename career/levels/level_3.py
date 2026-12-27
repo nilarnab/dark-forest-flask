@@ -67,6 +67,9 @@ def create_level_three_universe(user_id: str, config: UniverseGenerationConfig, 
                 universe["objects"][ship]["objects"][gun]["cooldown_seconds"] = 5 / 3
                 if index == 0:
                     universe.setdefault("agent_state", {}).setdefault("level_three_fleet", {})["guard_ship_id"] = ship
+                else:
+                    universe["objects"][ship]["life"] = config.ship_life / 2
+                    universe["objects"][ship]["max_life"] = config.ship_life / 2
             else:
                 ships.append(ship)
     return universe_id, universe, new_membership(player_star, ships, 0, universe_type="CAREER")
