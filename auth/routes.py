@@ -58,8 +58,8 @@ def login_or_signup():
     }), 201 if result.action == "signup" else 200
 
 
-@auth_blueprint.post("/career/invite/level2")
-def enter_level_two_invite():
+@auth_blueprint.post("/career/invite/level<int:level>")
+def enter_level_two_invite(level: int):
     payload = request.get_json(silent=True) or {}
     username = authenticated_username(request.headers.get("Authorization"), current_app.config["settings"].auth_token_secret)
     if username is None:
@@ -67,7 +67,7 @@ def enter_level_two_invite():
     try:
         result = create_or_resume_level_two_invite(
             username, current_app.config["universe_generation"], current_app.config["career_generation"],
-            reset_existing=payload.get("reset") is True,
+            reset_existing=payload.get("reset") is True, level=level,
         )
     except (CareerInviteError, ValueError) as error:
         return jsonify({"ok": False, "error": str(error)}), 400

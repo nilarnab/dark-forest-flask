@@ -407,3 +407,20 @@ def apply_transfer_plan(universe: dict[str, Any], plan: TransferPlan) -> dict[st
         curves[plan.transfer_curve_key] = plan.transfer_curve
         curves[plan.destination_curve_key] = plan.destination_curve
     return universe
+
+
+def abort_pending_transfer(ship: dict[str, Any], now: float, expected_departure: float) -> None:
+    """Restore the source orbit only if its scheduled departure is still ahead."""
+    selected = active_curve(ship.get("curves"), now)
+    if not selected or float(ship.get("maneuver_blocked_till", -1)) <= now:
+        raise TransferError("No pending transfer.")
+    _, source = selected
+    departure = source.get("valid_till", -1)
+    if departure != expected_departure or departure <= now or source.get("motion_type") != "ORBIT":
+        raise TransferError("The transfer has already started or changed.")
+    future = [(key, curve) for key, curve in curve_items(ship.get("curves")) if float(curve.get("valid_from", -1)) >= departure]
+    if not future:
+        raise TransferError("No pending transfer.")
+    ship["curves"] = {key: curve for key, curve in curve_items(ship.get("curves")) if float(curve.get("valid_from", -1)) < departure}
+    source["valid_till"] = -1
+    ship.pop("maneuver_blocked_till", None)

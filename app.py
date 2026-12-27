@@ -21,7 +21,7 @@ from simulation.clock import simulation_time
 from simulation.movement import curve_items, position_for_object_at_time
 from simulation.collision import verify_and_apply_collision
 from simulation.universe import apply_client_reported_projectile_hit, apply_projectile_processing, resolve_star_death_blast, straight_line_position
-from simulation.transfer import ManeuverBlockedError, TransferError, apply_transfer_plan, build_transfer_plan
+from simulation.transfer import ManeuverBlockedError, TransferError, abort_pending_transfer, apply_transfer_plan, build_transfer_plan
 from universe_factory.config import UniverseGenerationConfig
 from career.config import CareerGenerationConfig
 from career.levels.level_1 import release_level_one_enemy_contact, speed_up_level_one_player_transfer
@@ -467,6 +467,32 @@ def create_app() -> Flask:
             "t2": plan.arrival_time,
             "curve_ids": {"transfer": plan.transfer_curve_key, "destination_orbit": plan.destination_curve_key},
         }), 201
+
+    @app.post("/universes/<universe_id>/transfers/abort")
+    def abort_transfer(universe_id: str):
+        username = authenticated_username(request.headers.get("Authorization"), settings.auth_token_secret)
+        if username is None:
+            return jsonify({"ok": False, "error": "A valid session is required."}), 401
+        payload = request.get_json(silent=True) or {}
+        object_id, departure = payload.get("objectid"), payload.get("departure")
+        if not isinstance(object_id, str) or not isinstance(departure, (int, float)):
+            return jsonify({"ok": False, "error": "Object and departure time are required."}), 400
+
+        def cancel(universe):
+            ship = (universe or {}).get("objects", {}).get(object_id)
+            if not isinstance(ship, dict) or ship.get("owner") != username:
+                raise PermissionError("Only the ship owner can abort its transfer.")
+            now = simulation_time(universe, time.time() * 1000)
+            abort_pending_transfer(ship, now, departure)
+            return universe
+
+        try:
+            repository.transaction_universe(universe_id, cancel)
+        except PermissionError as error:
+            return jsonify({"ok": False, "error": str(error)}), 403
+        except (TransferError, TransactionConflictError) as error:
+            return jsonify({"ok": False, "error": str(error)}), 409
+        return jsonify({"ok": True})
 
     @app.post("/universes/<universe_id>/shots")
     def fire_shot(universe_id: str):

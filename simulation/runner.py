@@ -3,6 +3,9 @@ from __future__ import annotations
 import logging
 import math
 import time
+from copy import deepcopy
+
+from career.levels.level_3_agent import advance_fleet
 
 from firebase.repository import UniverseRepository
 from simulation.activity import UniverseActivityTracker, is_universe_active
@@ -161,6 +164,21 @@ class SimulationRunner:
         resolved_time = simulation_time(universe, resolved_now_ms) if current_time is None else current_time
         if universe.get("career_level") == 2:
             return self._maybe_run_level_two_agent(universe_id, universe, resolved_time, resolved_now_ms)
+        if universe.get("career_level") == 3:
+            if not advance_fleet(universe_id, deepcopy(universe), resolved_time, resolved_now_ms, self):
+                return False
+            committed = False
+
+            def advance(current):
+                nonlocal committed
+                committed = False
+                if is_universe_active(current) and current.get("career_level") == 3:
+                    tick_ms = time.time() * 1000
+                    committed = advance_fleet(universe_id, current, simulation_time(current, tick_ms), tick_ms, self)
+                return current
+
+            self.repository.transaction_universe(universe_id, advance)
+            return committed
         return self._maybe_fire_level_one_agent(universe_id, universe, resolved_time, resolved_now_ms)
 
     def _maybe_fire_level_one_agent(self, universe_id: str, universe: dict, current_time: float, now_ms: float) -> bool:

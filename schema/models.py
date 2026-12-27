@@ -166,11 +166,17 @@ class UniverseParticipant(TypedDict):
     type: Literal["HUMAN", "AGENT"]
 
 
-class AgentState(TypedDict):
+class AgentState(TypedDict, total=False):
     agent_name: str
     active: bool
     mode: str
     ship_id: str
+    known_player_star: str
+    last_evidence_at: float
+    investigation_star: str
+    visited_stars: list[str]
+    last_contact_at: float
+    guard_ship_id: str
 
 
 class UserRecord(TypedDict, total=False):
