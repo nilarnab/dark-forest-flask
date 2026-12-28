@@ -9,6 +9,7 @@ from career.config import CareerGenerationConfig
 from career.levels.level_1 import AGENT_USER_ID, create_level_one_universe, ensure_level_one_ship_radars, ensure_level_one_star_count
 from career.levels.level_2 import create_level_two_universe
 from career.levels.level_3 import create_level_three_universe
+from career.levels.level_4 import create_level_four_universe
 from firebase.client import root_reference
 from schema.factories import new_agent_user, new_pending_human_user
 from universe_factory.config import UniverseGenerationConfig
@@ -100,7 +101,7 @@ def create_or_resume_level_two_invite(
     reset_existing: bool = False, level: int = 2,
 ) -> CareerInviteResult:
     """Create or replay an unlocked career mission."""
-    factory = {2: create_level_two_universe, 3: create_level_three_universe}.get(level)
+    factory = {2: create_level_two_universe, 3: create_level_three_universe, 4: create_level_four_universe}.get(level)
     if factory is None:
         raise CareerInviteError("Career level is unavailable.")
     users_reference = root_reference().child("users")

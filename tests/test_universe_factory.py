@@ -5,6 +5,7 @@ import unittest
 from career.config import CareerGenerationConfig
 from career.levels.level_1 import AGENT_USER_ID, create_level_one_universe
 from career.levels.level_2 import create_level_two_universe
+from career.levels.level_4 import create_level_four_universe
 from universe_factory.config import UniverseGenerationConfig
 from universe_factory.generator import create_universe, generate_star_locations
 from universe_factory.onboarding import onboard_user
@@ -102,4 +103,12 @@ class UniverseFactoryTests(unittest.TestCase):
         self.assertFalse(universe["active"])
         self.assertFalse(briefing["completed"])
         self.assertEqual(briefing["step"], 0)
-        self.assertIn("NOT IN ORBIT", briefing["messages"][0])
+        self.assertIn("enemy hidden", briefing["messages"][0])
+        self.assertEqual(universe["career_level"], 2)
+        objects = list(universe["objects"].values())
+        self.assertEqual(sum(obj["type"] == "NATURAL" for obj in objects), 6)
+        self.assertEqual(sum(obj["type"] == "ARTIFICIAL" and obj.get("owner") == "pilot_01" for obj in objects), 3)
+        self.assertEqual(sum(obj["type"] == "ARTIFICIAL" and obj.get("owner") == AGENT_USER_ID for obj in objects), 1)
+        _, chain_universe, _ = create_level_four_universe("pilot_01", self.config, career, seed=123)
+        self.assertEqual(chain_universe["career_level"], 4)
+        self.assertIn("NOT IN ORBIT", chain_universe["career_state"]["opening_briefing"]["messages"][0])

@@ -178,6 +178,8 @@ class AgentState(TypedDict, total=False):
     visited_stars: list[str]
     last_contact_at: float
     guard_ship_id: str
+    last_attack_at: float
+    next_evasion_at: float
 
 
 class UserRecord(TypedDict, total=False):
