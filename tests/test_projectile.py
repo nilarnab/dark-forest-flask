@@ -2,10 +2,24 @@ import unittest
 
 from simulation.projectile import build_projectile
 from simulation.movement import position_for_object_at_time
-from simulation.universe import apply_projectile_cleanup, apply_projectile_processing, resolve_star_death_blast, updates_for_universe
+from simulation.universe import apply_client_reported_projectile_hit, apply_projectile_cleanup, apply_projectile_processing, resolve_star_death_blast, updates_for_universe
 
 
 class ProjectileTests(unittest.TestCase):
+    def test_friendly_projectile_passes_through_owned_objects(self):
+        projectile = build_projectile({"owner": "pilot", "location": {"x": 0, "y": 0}}, 0, 0, 100, 500, "ship", blast_impact=50)
+        universe = {"objects": {"shot": projectile,
+            "friend": {"owner": "pilot", "type": "ARTIFICIAL", "location": {"x": 30, "y": 0}, "life": 200},
+            "home": {"owner": "pilot", "type": "NATURAL", "location": {"x": 60, "y": 0}, "life": 500},
+            "enemy": {"owner": "enemy", "location": {"x": 90, "y": 0}, "life": 200}}}
+        for target in ("friend", "home"):
+            self.assertEqual(apply_client_reported_projectile_hit(universe, "shot", target, .3)["status"], "rejected")
+        self.assertIn("shot", universe["objects"])
+        self.assertTrue(apply_projectile_processing(universe, 0, 1))
+        self.assertEqual(universe["objects"]["friend"]["life"], 200)
+        self.assertEqual(universe["objects"]["home"]["life"], 500)
+        self.assertEqual(universe["objects"]["enemy"]["life"], 150)
+
     def test_projectile_uses_a_straight_line_curve(self):
         projectile = build_projectile({"location": {"x": 10, "y": 20}}, 5, 0, 100, 500, blast_impact=50)
         curve = projectile["curves"]["0"]

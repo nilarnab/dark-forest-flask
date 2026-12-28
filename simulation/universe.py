@@ -142,6 +142,8 @@ def apply_client_reported_projectile_hit(
         return {"status": "rejected", "reason": "Projectile no longer exists."}
     if not isinstance(target, dict):
         return {"status": "rejected", "reason": "Target no longer exists."}
+    if target_id == projectile.get("source_objectid") or _friendly_projectile_target(projectile, target, objects):
+        return {"status": "rejected", "reason": "Friendly fire is disabled."}
     outcomes = universe.setdefault("recent_projectile_outcomes", {})
     if not isinstance(outcomes, dict):
         outcomes = {}
@@ -327,6 +329,11 @@ def projectile_expires_this_tick(obj: dict[str, Any], end_time: float) -> bool:
     return False
 
 
+def _friendly_projectile_target(projectile: dict, target: dict, objects: dict) -> bool:
+    owner = projectile.get("owner") or objects.get(projectile.get("source_objectid"), {}).get("owner")
+    return isinstance(owner, str) and bool(owner) and target.get("owner") == owner
+
+
 def projectile_hit(
     projectile: dict[str, Any],
     projectile_id: str,
@@ -357,6 +364,8 @@ def projectile_hit(
         return None
     for target_id, target in objects.items():
         if target_id in {projectile_id, source_id} or not isinstance(target, dict) or target.get("sub_type") == "PROJECTILE":
+            continue
+        if _friendly_projectile_target(projectile, target, objects):
             continue
         # In event-driven mode locations are spawn/checkpoint values. Rebuild
         # both ends of the collision interval from the analytic curve instead
