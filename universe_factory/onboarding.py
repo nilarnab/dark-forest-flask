@@ -26,6 +26,7 @@ def onboard_user(universe: UniverseRecord, username: str, config: UniverseGenera
         "gun_velocity": float(spawn.get("gun_velocity", config.gun_velocity)),
         "gun_hit_radius": float(spawn.get("gun_hit_radius", config.gun_hit_radius)),
         "gun_range": float(spawn.get("gun_range", config.gun_range)),
+        "gun_power": float(spawn.get("gun_power", config.gun_power)),
         "radar_radius": float(spawn.get("radar_radius", config.radar_radius)),
         "star_life": float(spawn.get("star_life", config.star_life)),
         "ship_life": float(spawn.get("ship_life", config.ship_life)),
@@ -39,7 +40,8 @@ def onboard_user(universe: UniverseRecord, username: str, config: UniverseGenera
     for index in range(assigned_config.ship_count):
         orbit_radius = assigned_config.ship_orbit_radius * (index + 1) / assigned_config.ship_count
         ship_id = create_ship(universe, star_id, assigned_config, rng, username, orbit_radius=orbit_radius)
-        mount_gun(universe, ship_id, assigned_config.gun_velocity, assigned_config.gun_hit_radius, assigned_config.gun_range)
+        gun_id = mount_gun(universe, ship_id, assigned_config.gun_velocity, assigned_config.gun_hit_radius, assigned_config.gun_range)
+        objects[ship_id]["objects"][gun_id]["blast_impact"] = assigned_config.gun_power
         mount_radar(universe, ship_id, assigned_config.radar_radius / 2)
         ship_ids.append(ship_id)
     return new_membership(star_id, ship_ids, now)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import math
 from dataclasses import dataclass
 
 
@@ -23,6 +24,7 @@ class UniverseGenerationConfig:
     ship_life: float = 200
     star_border_radius: float = 2
     ship_border_radius: float = 2
+    gun_power: float = 50
 
     @classmethod
     def from_environment(cls) -> "UniverseGenerationConfig":
@@ -39,6 +41,7 @@ class UniverseGenerationConfig:
             gun_velocity=float(os.getenv("UNIVERSE_GUN_VELOCITY", "300")),
             gun_hit_radius=float(os.getenv("UNIVERSE_GUN_HIT_RADIUS", "20")),
             gun_range=float(os.getenv("UNIVERSE_GUN_RANGE", "400")),
+            gun_power=float(os.getenv("UNIVERSE_GUN_POWER", os.getenv("PROJECTILE_BLAST_IMPACT", "50"))),
             radar_radius=float(os.getenv("UNIVERSE_RADAR_RADIUS", "300")),
             star_life=float(os.getenv("UNIVERSE_STAR_LIFE", "1000")),
             ship_life=float(os.getenv("UNIVERSE_SHIP_LIFE", "200")),
@@ -65,14 +68,23 @@ class UniverseGenerationConfig:
             raise ValueError("gun_range must be a number.")
         if isinstance(radar_radius, bool) or not isinstance(radar_radius, (int, float)):
             raise ValueError("radar_radius must be a number.")
+        custom_stats = {}
+        for field in ("gun_power", "ship_life", "star_life", "ship_orbit_velocity"):
+            value = options.get(field, getattr(self, field))
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+                raise ValueError(f"{field} must be a positive finite number.")
+            custom_stats[field] = float(value)
         config = UniverseGenerationConfig(**{
             **self.__dict__, "star_count": star_count, "ship_count": ship_count,
             "gun_range": float(gun_range), "radar_radius": float(radar_radius),
+            **custom_stats,
         })
         config.validate()
         return config
 
     def validate(self) -> None:
+        if not math.isfinite(self.gun_power) or self.gun_power <= 0:
+            raise ValueError("Gun power must be positive and finite.")
         if self.star_count < 1:
             raise ValueError("UNIVERSE_STAR_COUNT must be at least 1.")
         if not 0 < self.star_distance_min <= self.star_distance_target <= self.star_distance_max:

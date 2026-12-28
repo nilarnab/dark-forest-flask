@@ -144,6 +144,7 @@ def spawn_config(config: UniverseGenerationConfig) -> dict:
         "gun_velocity": config.gun_velocity,
         "gun_hit_radius": config.gun_hit_radius,
         "gun_range": config.gun_range,
+        "gun_power": config.gun_power,
         "radar_radius": config.radar_radius,
         "star_life": config.star_life,
         "ship_life": config.ship_life,

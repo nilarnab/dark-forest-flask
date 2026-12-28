@@ -116,6 +116,7 @@ class SpawnConfig(TypedDict):
     gun_velocity: float
     gun_hit_radius: float
     gun_range: float
+    gun_power: float
     radar_radius: float
     star_life: float
     ship_life: float
