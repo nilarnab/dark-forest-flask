@@ -394,7 +394,7 @@ def create_app() -> Flask:
             briefing["completed"] = True
             briefing["completed_at"] = current_time
             career_state["status"] = "ACTIVE"
-            if universe.get("career_level") == 2:
+            if universe.get("career_level") == 4 or (universe.get("career_level") == 2 and career_state.get("level_two_cluster_target_id")):
                 # Anchor the first enemy-home shot to mission start. Loading
                 # and briefing time therefore never consume its five seconds.
                 career_state["level_two_enemy_home_armed_at"] = current_time + 5.0

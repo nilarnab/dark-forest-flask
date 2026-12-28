@@ -6,6 +6,7 @@ import time
 from copy import deepcopy
 
 from career.levels.level_3_agent import advance_fleet
+from career.levels.level_2_agent import advance_defender
 
 from firebase.repository import UniverseRepository
 from simulation.activity import UniverseActivityTracker, is_universe_active
@@ -162,19 +163,21 @@ class SimulationRunner:
             return False
         resolved_now_ms = time.time() * 1000 if now_ms is None else now_ms
         resolved_time = simulation_time(universe, resolved_now_ms) if current_time is None else current_time
-        if universe.get("career_level") == 2:
+        if universe.get("career_level") == 4 or (universe.get("career_level") == 2 and (universe.get("career_state") or {}).get("level_two_cluster_target_id")):
             return self._maybe_run_level_two_agent(universe_id, universe, resolved_time, resolved_now_ms)
-        if universe.get("career_level") == 3:
-            if not advance_fleet(universe_id, deepcopy(universe), resolved_time, resolved_now_ms, self):
+        if universe.get("career_level") in (2, 3):
+            level = universe["career_level"]
+            advance_agent = advance_defender if level == 2 else advance_fleet
+            if not advance_agent(universe_id, deepcopy(universe), resolved_time, resolved_now_ms, self):
                 return False
             committed = False
 
             def advance(current):
                 nonlocal committed
                 committed = False
-                if is_universe_active(current) and current.get("career_level") == 3:
+                if is_universe_active(current) and current.get("career_level") == level:
                     tick_ms = time.time() * 1000
-                    committed = advance_fleet(universe_id, current, simulation_time(current, tick_ms), tick_ms, self)
+                    committed = advance_agent(universe_id, current, simulation_time(current, tick_ms), tick_ms, self)
                 return current
 
             self.repository.transaction_universe(universe_id, advance)
