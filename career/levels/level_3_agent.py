@@ -73,6 +73,22 @@ def advance_fleet(universe_id: str, universe: dict[str, Any], now: float, now_ms
     explorers = [oid for oid in fleet if oid != guard_id]
     previous = dict(state)
     visited = set(state.get("visited_stars", []))
+    # A dwell deadline belongs to a particular orbit, not to the latest tick.
+    # Copy nested state so change detection and transaction retries stay stable.
+    dwell = dict(state.get("explorer_dwell", {}))
+    for ship_id in explorers:
+        curve = active_curve(living[ship_id].get("curves"), now)
+        if not curve or curve[1].get("motion_type") != "ORBIT":
+            dwell.pop(ship_id, None)
+            continue
+        orbit = curve[1]
+        focus = orbit.get("focus1")
+        arrived = float(orbit.get("valid_from", now))
+        entry = dwell.get(ship_id)
+        if not entry or entry.get("focus") != focus or entry.get("arrived") != arrived:
+            rng = random.Random(f"{universe_id}:{ship_id}:{focus}:{arrived}:dwell")
+            dwell[ship_id] = {"focus": focus, "arrived": arrived, "until": arrived + rng.uniform(10, 15)}
+    state["explorer_dwell"] = dwell
     for ship_id in fleet:
         curve = active_curve(living[ship_id].get("curves"), now)
         if curve and curve[1].get("motion_type") == "ORBIT" and curve[1].get("focus1") in stars:
@@ -170,6 +186,8 @@ def advance_fleet(universe_id: str, universe: dict[str, Any], now: float, now_ms
         if destination is None:
             continue
         ship = living[ship_id]
+        if not target_id and now < float(dwell.get(ship_id, {}).get("until", -1)):
+            continue
         curve = active_curve(ship.get("curves"), now)
         if not curve or curve[1].get("focus1") == destination or float(ship.get("maneuver_blocked_till", -1)) > now:
             continue

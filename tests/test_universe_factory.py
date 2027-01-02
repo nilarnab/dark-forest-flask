@@ -87,8 +87,10 @@ class UniverseFactoryTests(unittest.TestCase):
         for object_data in universe["objects"].values():
             if object_data.get("type") != "ARTIFICIAL":
                 continue
-            expected_radius = 250 if object_data.get("owner") == AGENT_USER_ID else 500
+            expected_radius = 250
             self.assertTrue(any(attached.get("type") == "RADAR" and attached.get("radius") == expected_radius for attached in object_data["objects"].values()))
+            if object_data.get("owner") != AGENT_USER_ID:
+                self.assertEqual(object_data["curves"]["0"]["velocity"], 80)
 
     def test_level_two_waits_for_its_opening_briefing(self):
         career = CareerGenerationConfig(

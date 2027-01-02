@@ -7,6 +7,7 @@ from typing import Any
 from simulation.collision import collision_radius
 from simulation.movement import active_curve, curve_items, location_of, position_for_object_at_time
 from simulation.orbit import basis_ellipse_position, ellipse_position, half_ellipse_arc_length, phase_from_position, semi_minor_axis
+from simulation.transfer_speed import player_transfer_profile
 
 
 class TransferError(ValueError):
@@ -57,9 +58,11 @@ def _hohmann_plan(
         "x": _number(focus_location.get("x")) + target_radius * math.cos(arrival_angle),
         "y": _number(focus_location.get("y")) + target_radius * math.sin(arrival_angle),
     }
-    arrival_time = now + half_ellipse_arc_length(a, b) / velocity
+    duration, speed_profile = player_transfer_profile(universe, object_id, half_ellipse_arc_length(a, b), velocity)
+    arrival_time = now + duration
     transfer_key, destination_key = _next_curve_keys(universe["objects"][object_id].get("curves"))
     transfer_curve = {
+        **speed_profile,
         "active": True,
         "type": "ELLIPSE",
         "motion_type": "HOHMANN_TRANSFER",
@@ -218,6 +221,41 @@ def _validate_transfer_clearance(universe: dict[str, Any], plan: TransferPlan) -
                 raise TransferError(f"Unsafe transfer path: it enters collision clearance of star {obstacle_id}.")
 
 
+def validate_player_destination_orbit(universe: dict[str, Any], object_id: str, target_id: str, radius: Any, now: float) -> None:
+    """Recheck the UI's orbit reservation against the authoritative snapshot."""
+    objects = universe.get("objects", {})
+    ship, target = objects.get(object_id), objects.get(target_id)
+    if not isinstance(ship, dict) or not isinstance(target, dict) or not location_of(target):
+        return
+    radius = _number(radius)
+    centre = location_of(target)
+    for other_id, other in objects.items():
+        if other_id == object_id or not isinstance(other, dict) or other.get("life", 1) <= 0:
+            continue
+        clearance = max(2, collision_radius(ship, other) or 0)
+        if other.get("type") == "NATURAL" and location_of(other):
+            focus = location_of(other)
+            distance = math.hypot(focus["x"] - centre["x"], focus["y"] - centre["y"])
+            if abs(radius - distance) <= clearance:
+                raise TransferError("Unsafe destination orbit.")
+        if other.get("type") != "ARTIFICIAL" or other.get("sub_type") == "PROJECTILE":
+            continue
+        for _, curve in curve_items(other.get("curves")):
+            if curve.get("motion_type") != "ORBIT" or abs(float(curve.get("eccentricity", 0))) > 1e-7:
+                continue
+            if curve.get("valid_till", -1) != -1 and float(curve["valid_till"]) <= now:
+                continue
+            if curve.get("active") is False and "valid_from" not in curve:
+                continue
+            focus = location_of(objects.get(curve.get("focus1"), {}))
+            other_radius = float(curve.get("major_axis", 0))
+            if not focus or other_radius <= 0:
+                continue
+            distance = math.hypot(focus["x"] - centre["x"], focus["y"] - centre["y"])
+            if max(0, abs(distance - other_radius) - clearance) <= radius <= distance + other_radius + clearance:
+                raise TransferError("Unsafe destination orbit.")
+
+
 def _transfer_position(curve: dict[str, Any], fraction: float, objects: dict[str, Any]) -> dict[str, float] | None:
     if curve.get("type") == "STRAIGHT_LINE":
         start = curve.get("start_location")
@@ -349,7 +387,8 @@ def build_transfer_plan(
     _, travelled_angle, departure, arrival, line_direction, line_length, destination_direction, arrival_phase = best
     wait_seconds = source_radius * travelled_angle / velocity
     start_time = now + wait_seconds
-    arrival_time = start_time + line_length / velocity
+    duration, speed_profile = player_transfer_profile(universe, object_id, line_length, velocity)
+    arrival_time = start_time + duration
 
     transfer_key, destination_key = _next_curve_keys(ship.get("curves"))
     destination_curve = {
@@ -370,6 +409,7 @@ def build_transfer_plan(
         "dotted": True,
     }
     transfer_curve = {
+        **speed_profile,
         "active": True,
         "type": "STRAIGHT_LINE",
         "motion_type": "TRANSFER",

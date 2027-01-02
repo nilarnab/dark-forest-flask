@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from simulation.orbit import advance_basis_phase, advance_phase, axes_for_curve, basis_ellipse_position, ellipse_position, ellipse_position_from_axes, phase_from_position
+from simulation.transfer_speed import curve_distance
 
 
 def as_mapping(value: Any) -> dict[str, Any] | None:
@@ -70,7 +71,7 @@ def next_position_for_object(
                     break
                 reference_time = float(curve.get("valid_from", cursor))
                 elapsed = max(0.0, cursor + segment - reference_time)
-                distance = float(curve.get("velocity", 0)) * elapsed
+                distance = curve_distance(curve, elapsed)
                 position = {"x": float(start["x"]) + vector_x / length * distance, "y": float(start["y"]) + vector_y / length * distance}
             except (KeyError, TypeError, ValueError):
                 break
@@ -86,10 +87,14 @@ def next_position_for_object(
             focus_object = as_mapping(objects.get(curve.get("focus1")))
             focus_location = location_of(focus_object or {})
             phase = phase_from_position(position or {}, focus_location, curve) if position and focus_location else 0.0
+        velocity = float(curve.get("velocity", 0))
+        if curve.get("speed_boost"):
+            since_start = cursor - float(curve["valid_from"])
+            velocity = (curve_distance(curve, since_start + segment) - curve_distance(curve, since_start)) / segment
         if isinstance(curve.get("basis_u"), dict) and isinstance(curve.get("basis_v"), dict):
-            new_phase = advance_basis_phase(float(phase), float(curve.get("velocity", 0)), segment, curve["basis_u"], curve["basis_v"])
+            new_phase = advance_basis_phase(float(phase), velocity, segment, curve["basis_u"], curve["basis_v"])
         else:
-            new_phase = advance_phase(float(phase), float(curve.get("velocity", 0)), segment, a, b, curve.get("direction", 1))
+            new_phase = advance_phase(float(phase), velocity, segment, a, b, curve.get("direction", 1))
         if isinstance(curve.get("basis_u"), dict) and isinstance(curve.get("basis_v"), dict):
             position = basis_ellipse_position(curve, new_phase) if "basis_u" in curve else ellipse_position_from_axes(curve, new_phase)
         else:
@@ -134,7 +139,7 @@ def position_for_object_at_time(
             if length == 0:
                 return None
             elapsed = universe_time - float(curve.get("valid_from", universe_time))
-            distance = float(curve.get("velocity", 0)) * max(0.0, elapsed)
+            distance = curve_distance(curve, elapsed)
             return {"x": float(start["x"]) + dx / length * distance, "y": float(start["y"]) + dy / length * distance}
         except (KeyError, TypeError, ValueError):
             return None
@@ -153,10 +158,14 @@ def position_for_object_at_time(
         elapsed = universe_time - float(reference_time)
     except (TypeError, ValueError):
         elapsed = 0.0
+    velocity = float(curve.get("velocity", 0))
+    if curve.get("speed_boost") and elapsed:
+        start = float(curve["valid_from"])
+        velocity = (curve_distance(curve, universe_time - start) - curve_distance(curve, float(reference_time) - start)) / elapsed
     if isinstance(curve.get("basis_u"), dict) and isinstance(curve.get("basis_v"), dict):
-        new_phase = advance_basis_phase(float(phase), float(curve.get("velocity", 0)), elapsed, curve["basis_u"], curve["basis_v"])
+        new_phase = advance_basis_phase(float(phase), velocity, elapsed, curve["basis_u"], curve["basis_v"])
         return basis_ellipse_position(curve, new_phase)
-    new_phase = advance_phase(float(phase), float(curve.get("velocity", 0)), elapsed, a, b, curve.get("direction", 1))
+    new_phase = advance_phase(float(phase), velocity, elapsed, a, b, curve.get("direction", 1))
     focus_object = as_mapping(objects.get(curve.get("focus1")))
     focus_location = location_of(focus_object or {})
     return ellipse_position(focus_location, curve, new_phase) if focus_location else None

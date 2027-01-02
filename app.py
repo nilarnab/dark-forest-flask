@@ -21,7 +21,7 @@ from simulation.clock import simulation_time
 from simulation.movement import curve_items, position_for_object_at_time
 from simulation.collision import verify_and_apply_collision
 from simulation.universe import apply_client_reported_projectile_hit, apply_projectile_processing, resolve_star_death_blast, straight_line_position
-from simulation.transfer import ManeuverBlockedError, TransferError, abort_pending_transfer, apply_transfer_plan, build_transfer_plan
+from simulation.transfer import ManeuverBlockedError, TransferError, abort_pending_transfer, apply_transfer_plan, build_transfer_plan, validate_player_destination_orbit
 from universe_factory.config import UniverseGenerationConfig
 from career.config import CareerGenerationConfig
 from career.levels.level_1 import release_level_one_enemy_contact, speed_up_level_one_player_transfer
@@ -134,6 +134,43 @@ def create_app() -> Flask:
                 universe_id, username, elapsed,
             )
         return jsonify({"ok": True, "universe_id": universe_id, "agent_fired": fired})
+
+    @app.post("/universes/<universe_id>/finish")
+    def finish_universe(universe_id: str):
+        username = authenticated_username(request.headers.get("Authorization"), settings.auth_token_secret)
+        if username is None:
+            return jsonify({"ok": False, "error": "Login required."}), 401
+
+        def update(universe):
+            if not isinstance(universe, dict):
+                raise TransferError("Universe does not exist.")
+            objects = universe.get("objects", {})
+            players = set(universe.get("participants", {})) | {obj.get("owner") for obj in objects.values() if isinstance(obj, dict) and obj.get("owner")}
+            if username not in players:
+                raise TransferError("Not a participant.")
+            def defeated(player):
+                owned = [obj for obj in objects.values() if isinstance(obj, dict) and obj.get("owner") == player]
+                stars = [obj for obj in owned if obj.get("type") == "NATURAL"]
+                ships = [obj for obj in owned if obj.get("type") == "ARTIFICIAL" and obj.get("sub_type") != "PROJECTILE"]
+                return (bool(stars) and all(obj.get("life", 1) <= 0 for obj in stars)) or not any(obj.get("life", 1) > 0 for obj in ships)
+            if universe.get("career") is True:
+                owner = universe.get("career_owner")
+                if username != owner or not (defeated(owner) or (players - {owner} and all(defeated(player) for player in players - {owner}))):
+                    raise TransferError("Career is not finished.")
+            elif len(players) < 2 or sum(not defeated(player) for player in players) > 1:
+                raise TransferError("Match is not finished.")
+            if universe.get("active") is True:
+                now_ms = time.time() * 1000
+                universe.update(time=simulation_time(universe, now_ms), time_updated_at_ms=now_ms, active=False)
+            return universe
+
+        try:
+            repository.transaction_universe(universe_id, update)
+        except TransferError as error:
+            return jsonify({"ok": False, "error": str(error)}), 403
+        except TransactionConflictError as error:
+            return jsonify({"ok": False, "error": str(error)}), 409
+        return jsonify({"ok": True})
 
     @app.post("/universes/<universe_id>/career/complete")
     def complete_career_level(universe_id: str):
@@ -251,7 +288,7 @@ def create_app() -> Flask:
                 return universe
             if action in {"combat_ship", "combat_orbit", "combat_star", "combat_transfer_sent", "combat_radar_locked", "combat_status_next", "combat_finish"}:
                 transitions = {
-                    "combat_ship": (0, 1), "combat_orbit": (1, 2), "combat_star": (2, 3),
+                    "combat_orbit": (0, 1), "combat_ship": (1, 2), "combat_star": (2, 3),
                     "combat_transfer_sent": (3, 4), "combat_radar_locked": (4, 5),
                     "combat_status_next": (5, 6), "combat_finish": (6, 7),
                 }
@@ -271,7 +308,7 @@ def create_app() -> Flask:
                 if action == "combat_transfer_sent":
                     current_time = simulation_time(universe, now_ms) if universe.get("active") is True else float(universe.get("time", 0))
                     speed_up_level_one_player_transfer(universe, current_time, multiplier=3.0)
-                active_after = action in {"combat_orbit", "combat_transfer_sent", "combat_finish"}
+                active_after = action in {"combat_transfer_sent", "combat_finish"}
                 # Checkpoint analytic time before every new paused tutorial.
                 # Without this, a resume uses the old checkpoint and appears
                 # to leap through the maneuver that happened while active.
@@ -486,6 +523,7 @@ def create_app() -> Flask:
                 raise TransferError("Universe does not exist.")
             now_ms = time.time() * 1000
             current_time = simulation_time(universe, now_ms)
+            validate_player_destination_orbit(universe, object_id, target_id, target_radius, current_time)
             plan = build_transfer_plan(universe, object_id, target_id, target_radius, now=current_time)
             plan_holder["plan"] = plan
             updated = apply_transfer_plan(universe, plan)

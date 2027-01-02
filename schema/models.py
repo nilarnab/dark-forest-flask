@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Literal, TypedDict
+from typing import Any, Literal, TypedDict
 
 
 class Position(TypedDict):
@@ -22,6 +22,8 @@ class Curve(TypedDict, total=False):
     phase: float
     phase_updated_at: float
     velocity: float
+    speed_boost: float
+    speed_ramp_seconds: float
     valid_from: float
     valid_till: float
     start_location: Position
@@ -179,6 +181,7 @@ class AgentState(TypedDict, total=False):
     last_evidence_at: float
     investigation_star: str
     visited_stars: list[str]
+    explorer_dwell: dict[str, dict[str, Any]]
     last_contact_at: float
     guard_ship_id: str
     last_attack_at: float

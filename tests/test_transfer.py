@@ -3,6 +3,7 @@ import unittest
 
 from simulation.transfer import ManeuverBlockedError, TransferError, apply_transfer_plan, build_transfer_plan
 from simulation.universe import updates_for_universe
+from simulation.transfer_speed import curve_distance, transfer_profile
 
 
 def universe_fixture():
@@ -30,6 +31,26 @@ def universe_fixture():
 
 
 class TransferTests(unittest.TestCase):
+    def test_player_speed_profile_reaches_endpoint_at_normal_speed(self):
+        for length in (60, 1000):
+            duration, ramp = transfer_profile(length, 100)
+            curve = {"velocity": 100, "speed_boost": 50, "speed_ramp_seconds": ramp, "valid_from": 0, "valid_till": duration}
+            self.assertAlmostEqual(curve_distance(curve, duration), length)
+            self.assertLess(duration, length / 100)
+            self.assertAlmostEqual(curve_distance(curve, 0.001) / 0.001, 100, places=2)
+            self.assertAlmostEqual((curve_distance(curve, duration) - curve_distance(curve, duration - 0.001)) / 0.001, 100, places=2)
+
+    def test_player_transfer_has_boost_but_agent_does_not(self):
+        universe = universe_fixture()
+        universe["objects"]["ship"]["owner"] = "player"
+        player = build_transfer_plan(universe, "ship", "starB", 200)
+        self.assertEqual(player.transfer_curve["speed_boost"], 50)
+        self.assertEqual(player.destination_curve["velocity"], 100)
+        universe["objects"]["ship"]["owner"] = "agent_level_1"
+        enemy = build_transfer_plan(universe, "ship", "starB", 200)
+        self.assertNotIn("speed_boost", enemy.transfer_curve)
+        self.assertLess(player.arrival_time, enemy.arrival_time)
+
     def test_pending_maneuver_blocks_another_transfer(self):
         universe = universe_fixture()
         universe["objects"]["ship"]["maneuver_blocked_till"] = 20

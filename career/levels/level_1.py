@@ -10,6 +10,7 @@ from schema.models import UniverseRecord
 from simulation.transfer import apply_transfer_plan, build_transfer_plan
 from simulation.movement import active_curve, curve_items, position_for_object_at_time
 from simulation.orbit import phase_from_position
+from simulation.transfer_speed import transfer_profile
 from universe_factory.config import UniverseGenerationConfig
 from universe_factory.generator import create_ship, mount_gun, mount_radar, spawn_config
 
@@ -58,7 +59,7 @@ def create_level_one_universe(user_id: str, config: UniverseGenerationConfig, ca
         object_id=f"ship_player_{uuid.uuid4().hex}",
     )
     mount_gun(universe, player_ship_id, config.gun_velocity, config.gun_hit_radius, config.gun_range)
-    mount_radar(universe, player_ship_id, career.level_one_radar_radius)
+    mount_radar(universe, player_ship_id, career.level_one_radar_radius / 2)
 
     # Keep the enemy home star just outside the initial radar field. At the
     # opening cruise speed this places first radar contact ~3 seconds after
@@ -67,7 +68,7 @@ def create_level_one_universe(user_id: str, config: UniverseGenerationConfig, ca
     if enemy_distance <= career.level_one_near_miss_distance:
         raise ValueError("Level 1 enemy star must be farther away than the near-miss distance.")
     enemy_star_id = f"star_enemy_{uuid.uuid4().hex}"
-    objects[enemy_star_id] = new_star({"x": enemy_distance, "y": 0.0}, config.star_life, config.star_border_radius)
+    objects[enemy_star_id] = new_star({"x": enemy_distance, "y": 0.0}, 200, config.star_border_radius)
     objects[enemy_star_id]["owner"] = AGENT_USER_ID
     # The enemy ship stays on the distant home star until its scheduled
     # transfer, rather than beginning inside the player's local orbit.
@@ -281,7 +282,12 @@ def speed_up_level_one_player_transfer(universe: UniverseRecord, current_time: f
     boosted_source_velocity = source_velocity * multiplier
     boosted_transfer_velocity = transfer_velocity * multiplier
     departure_time = current_time + radius * travelled_angle / boosted_source_velocity
-    arrival_time = departure_time + line_length / boosted_transfer_velocity
+    if transfer_curve.get("speed_boost"):
+        duration, ramp = transfer_profile(line_length, boosted_transfer_velocity, float(transfer_curve["speed_boost"]))
+        transfer_curve["speed_ramp_seconds"] = ramp
+    else:
+        duration = line_length / boosted_transfer_velocity
+    arrival_time = departure_time + duration
     source_curve["phase"] = current_phase
     source_curve["phase_updated_at"] = current_time
     source_curve["velocity"] = boosted_source_velocity
@@ -338,5 +344,9 @@ def ensure_level_one_ship_radars(universe: UniverseRecord, career: CareerGenerat
             continue
         attachments = object_data.get("objects")
         if isinstance(attachments, dict) and any(isinstance(attachment, dict) and attachment.get("type") == "RADAR" for attachment in attachments.values()):
+            if object_data.get("owner") == universe.get("career_owner"):
+                for attachment in attachments.values():
+                    if isinstance(attachment, dict) and attachment.get("type") == "RADAR":
+                        attachment["radius"] = career.level_one_radar_radius / 2
             continue
-        mount_radar(universe, ship_id, career.level_one_radar_radius if object_data.get("owner") != AGENT_USER_ID else career.level_one_radar_radius / 2)
+        mount_radar(universe, ship_id, career.level_one_radar_radius / 2)
