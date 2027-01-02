@@ -39,7 +39,7 @@ def create_level_two_universe(user_id: str, config: UniverseGenerationConfig, ca
             gun_id = mount_gun(universe, ship, config.gun_velocity, config.gun_hit_radius, config.gun_range)
             if owner == AGENT_USER_ID:
                 universe["objects"][ship]["objects"][gun_id]["blast_impact"] = 20
-            mount_radar(universe, ship, config.radar_radius / 2)
+            mount_radar(universe, ship, config.radar_radius if owner == user_id else config.radar_radius / 2)
             if owner == user_id:
                 ships.append(ship)
     return universe_id, universe, new_membership(player_star, ships, 0, universe_type="CAREER")

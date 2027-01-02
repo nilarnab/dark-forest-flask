@@ -58,7 +58,7 @@ def create_level_one_universe(user_id: str, config: UniverseGenerationConfig, ca
         object_id=f"ship_player_{uuid.uuid4().hex}",
     )
     mount_gun(universe, player_ship_id, config.gun_velocity, config.gun_hit_radius, config.gun_range)
-    mount_radar(universe, player_ship_id, career.level_one_radar_radius / 2)
+    mount_radar(universe, player_ship_id, career.level_one_radar_radius)
 
     # Keep the enemy home star just outside the initial radar field. At the
     # opening cruise speed this places first radar contact ~3 seconds after
@@ -329,7 +329,7 @@ def ensure_level_one_star_count(universe: UniverseRecord, config: UniverseGenera
 
 
 def ensure_level_one_ship_radars(universe: UniverseRecord, career: CareerGenerationConfig) -> None:
-    """Add the half-range radar to legacy Level 1 ships once, if missing."""
+    """Add missing radars to legacy Level 1 ships."""
     objects = universe.get("objects")
     if not isinstance(objects, dict):
         return
@@ -339,4 +339,4 @@ def ensure_level_one_ship_radars(universe: UniverseRecord, career: CareerGenerat
         attachments = object_data.get("objects")
         if isinstance(attachments, dict) and any(isinstance(attachment, dict) and attachment.get("type") == "RADAR" for attachment in attachments.values()):
             continue
-        mount_radar(universe, ship_id, career.level_one_radar_radius / 2)
+        mount_radar(universe, ship_id, career.level_one_radar_radius if object_data.get("owner") != AGENT_USER_ID else career.level_one_radar_radius / 2)

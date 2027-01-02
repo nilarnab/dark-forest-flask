@@ -62,7 +62,7 @@ def create_level_three_universe(user_id: str, config: UniverseGenerationConfig, 
                 orbit_radius=config.ship_orbit_radius * (0.45 + 0.275 * index),
                 velocity=80 if enemy else 100)
             gun = mount_gun(universe, ship, config.gun_velocity, config.gun_hit_radius, config.gun_range)
-            mount_radar(universe, ship, config.radar_radius / 2)
+            mount_radar(universe, ship, config.radar_radius / 2 if enemy else config.radar_radius)
             if enemy:
                 universe["objects"][ship]["objects"][gun]["cooldown_seconds"] = 5 / 3
                 if index == 0:

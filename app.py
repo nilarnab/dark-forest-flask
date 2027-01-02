@@ -358,6 +358,63 @@ def create_app() -> Flask:
             "intermission_started_at_ms": state.get("tutorial_intermission_started_at_ms"),
         })
 
+    @app.post("/universes/<universe_id>/career/radio-tutorial")
+    def update_radio_tutorial(universe_id: str):
+        action = (request.get_json(silent=True) or {}).get("action")
+        username = authenticated_username(request.headers.get("Authorization"), settings.auth_token_secret)
+        if username is None:
+            return jsonify({"ok": False, "error": "Login required."}), 401
+        if action not in {"start", "finish", "explain", "explain_finish", "bearings_start", "bearings_finish"}:
+            return jsonify({"ok": False, "error": "Unknown radio tutorial action."}), 400
+
+        def update(universe):
+            if not isinstance(universe, dict) or universe.get("career") is not True or universe.get("career_level") != 2 or universe.get("career_owner") != username:
+                raise TransferError("Only the Level 2 career owner can advance this tutorial.")
+            state = universe.get("career_state", {})
+            briefing = state.get("opening_briefing", {})
+            if not briefing.get("completed") or state.get("level_two_cluster_target_id"):
+                raise TransferError("Radio tutorial is not available yet.")
+            step = state.get("radio_tutorial_step", 0)
+            now_ms = time.time() * 1000
+            if action == "start" and step == 0 and universe.get("active") is True:
+                checkpoint = simulation_time(universe, now_ms)
+                if checkpoint < float(briefing.get("completed_at", 0)) + 5:
+                    return universe
+                universe.update(time=checkpoint, time_updated_at_ms=now_ms, active=False)
+                state["radio_tutorial_step"] = 1
+            elif action == "finish" and step == 1:
+                universe.update(time_updated_at_ms=now_ms, active=True)
+                state["radio_tutorial_step"] = 2
+                state["radio_tutorial_activated_at"] = float(universe.get("time", 0))
+            elif action == "explain" and step == 2 and universe.get("active") is True:
+                checkpoint = simulation_time(universe, now_ms)
+                if checkpoint < float(state.get("radio_tutorial_activated_at", briefing.get("completed_at", 0) + 5)) + 2:
+                    return universe
+                universe.update(time=checkpoint, time_updated_at_ms=now_ms, active=False)
+                state["radio_tutorial_step"] = 3
+            elif action == "explain_finish" and step == 3:
+                state["radio_bearings_at"] = float(universe.get("time", 0)) + 2
+                universe.update(time_updated_at_ms=now_ms, active=True)
+                state["radio_tutorial_step"] = 4
+            elif action == "bearings_start" and step == 4 and universe.get("active") is True and "radio_bearings_at" in state:
+                checkpoint = simulation_time(universe, now_ms)
+                if checkpoint < state["radio_bearings_at"]:
+                    return universe
+                universe.update(time=checkpoint, time_updated_at_ms=now_ms, active=False)
+                state["radio_tutorial_step"] = 5
+            elif action == "bearings_finish" and step == 5:
+                universe.update(time_updated_at_ms=now_ms, active=True)
+                state["radio_tutorial_step"] = 6
+            return universe
+
+        try:
+            updated = repository.transaction_universe(universe_id, update)
+        except TransferError as error:
+            return jsonify({"ok": False, "error": str(error)}), 403
+        except TransactionConflictError as error:
+            return jsonify({"ok": False, "error": str(error)}), 409
+        return jsonify({"ok": True, "step": updated.get("career_state", {}).get("radio_tutorial_step", 0)})
+
     @app.post("/universes/<universe_id>/career/briefing")
     def update_career_briefing(universe_id: str):
         """Navigate opening slides and start the mission after the final one."""

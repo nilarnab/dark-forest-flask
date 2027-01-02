@@ -42,7 +42,7 @@ def onboard_user(universe: UniverseRecord, username: str, config: UniverseGenera
         ship_id = create_ship(universe, star_id, assigned_config, rng, username, orbit_radius=orbit_radius)
         gun_id = mount_gun(universe, ship_id, assigned_config.gun_velocity, assigned_config.gun_hit_radius, assigned_config.gun_range)
         objects[ship_id]["objects"][gun_id]["blast_impact"] = assigned_config.gun_power
-        mount_radar(universe, ship_id, assigned_config.radar_radius / 2)
+        mount_radar(universe, ship_id, assigned_config.radar_radius)
         ship_ids.append(ship_id)
     return new_membership(star_id, ship_ids, now)
 

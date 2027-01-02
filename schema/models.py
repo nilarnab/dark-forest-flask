@@ -143,6 +143,9 @@ class CareerState(TypedDict, total=False):
     current_step: str
     status: Literal["BRIEFING", "ACTIVE", "TRANSITIONING", "COMPLETE"] | str
     opening_briefing: OpeningBriefing
+    radio_tutorial_step: int
+    radio_tutorial_activated_at: float
+    radio_bearings_at: float
     tutorial_step: int
     paused_time: float
     tutorial_intermission: bool

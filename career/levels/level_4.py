@@ -75,7 +75,7 @@ def create_level_four_universe(user_id: str, config: UniverseGenerationConfig, c
         orbit_radius=career.level_two_player_orbit_radius, velocity=career.level_two_player_orbit_velocity,
         phase=math.pi / 3, object_id=f"ship_player_{uuid.uuid4().hex}")
     mount_gun(universe, player_ship_id, config.gun_velocity, config.gun_hit_radius, config.gun_range)
-    mount_radar(universe, player_ship_id, config.radar_radius / 2)
+    mount_radar(universe, player_ship_id, config.radar_radius)
     enemy_ship_id = create_ship(universe, enemy_staging_star_id, config, rng, AGENT_USER_ID,
         orbit_radius=career.level_two_enemy_orbit_radius, velocity=career.level_two_player_orbit_velocity * .75,
         phase=math.pi, object_id=f"ship_enemy_{uuid.uuid4().hex}")
